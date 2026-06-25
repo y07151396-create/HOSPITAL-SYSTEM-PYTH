@@ -1,0 +1,231 @@
+import sqlite3
+import tkinter as tk
+from tkinter import ttk, messagebox
+
+# ================= DATABASE =================
+def connect():
+    return sqlite3.connect("hospital.db")
+
+def init_db():
+    conn = connect()
+    cur = conn.cursor()
+    cur.execute("""
+        CREATE TABLE IF NOT EXISTS patients (
+            id TEXT PRIMARY KEY,
+            name TEXT,
+            age INTEGER,
+            gender TEXT,
+            address TEXT,
+            disease TEXT,
+            department TEXT
+        )
+    """)
+    conn.commit()
+    conn.close()
+
+init_db()
+
+# ================= DASHBOARD =================
+def refresh_dashboard():
+    conn = connect()
+    cur = conn.cursor()
+
+    cur.execute("SELECT COUNT(*) FROM patients")
+    lbl_total.config(text=cur.fetchone()[0])
+
+    cur.execute("SELECT COUNT(*) FROM patients WHERE gender='Male'")
+    lbl_male.config(text=cur.fetchone()[0])
+
+    cur.execute("SELECT COUNT(*) FROM patients WHERE gender='Female'")
+    lbl_female.config(text=cur.fetchone()[0])
+
+    conn.close()
+
+# ================= LOAD TABLE =================
+def load_data():
+    tree.delete(*tree.get_children())
+
+    conn = connect()
+    cur = conn.cursor()
+    cur.execute("SELECT * FROM patients")
+    for row in cur.fetchall():
+        tree.insert("", "end", values=row)
+
+    conn.close()
+    refresh_dashboard()
+
+# ================= ADD PATIENT =================
+def add_patient():
+    if not e_id.get() or not e_name.get():
+        messagebox.showerror("Error", "Fadlan buuxi ID iyo Name")
+        return
+
+    try:
+        conn = connect()
+        cur = conn.cursor()
+
+        cur.execute("INSERT INTO patients VALUES (?,?,?,?,?,?,?)",
+                    (e_id.get(),
+                     e_name.get(),
+                     int(e_age.get()),
+                     gender_var.get(),
+                     e_address.get(),
+                     e_disease.get(),
+                     dept_var.get()))
+
+        conn.commit()
+        conn.close()
+
+        messagebox.showinfo("Success", "Patient Added")
+        clear()
+        load_data()
+
+    except sqlite3.IntegrityError:
+        messagebox.showerror("Error", "ID already exists")
+    except ValueError:
+        messagebox.showerror("Error", "Age must be number")
+
+# ================= UPDATE =================
+def update_patient():
+    conn = connect()
+    cur = conn.cursor()
+
+    cur.execute("""
+        UPDATE patients SET
+        name=?, age=?, gender=?, address=?, disease=?, department=?
+        WHERE id=?
+    """, (
+        e_name.get(),
+        int(e_age.get()),
+        gender_var.get(),
+        e_address.get(),
+        e_disease.get(),
+        dept_var.get(),
+        e_id.get()
+    ))
+
+    conn.commit()
+    conn.close()
+    load_data()
+    messagebox.showinfo("Updated", "Patient Updated")
+
+# ================= DELETE =================
+def delete_patient():
+    conn = connect()
+    cur = conn.cursor()
+
+    cur.execute("DELETE FROM patients WHERE id=?", (e_id.get(),))
+
+    conn.commit()
+    conn.close()
+
+    clear()
+    load_data()
+    messagebox.showinfo("Deleted", "Patient Deleted")
+
+# ================= CLEAR =================
+def clear():
+    e_id.delete(0, tk.END)
+    e_name.delete(0, tk.END)
+    e_age.delete(0, tk.END)
+    e_address.delete(0, tk.END)
+    e_disease.delete(0, tk.END)
+
+# ================= SELECT ROW =================
+def select_row(event):
+    selected = tree.focus()
+    data = tree.item(selected)["values"]
+
+    if data:
+        clear()
+        e_id.insert(0, data[0])
+        e_name.insert(0, data[1])
+        e_age.insert(0, data[2])
+        gender_var.set(data[3])
+        e_address.insert(0, data[4])
+        e_disease.insert(0, data[5])
+        dept_var.set(data[6])
+
+# ================= UI =================
+win = tk.Tk()
+win.title("Hospital Management System")
+win.geometry("1000x600")
+win.config(bg="#e8f5e9")
+
+# ================= DASHBOARD =================
+top = tk.Frame(win, bg="#e8f5e9")
+top.pack(pady=10)
+
+def card(text, col, color):
+    frame = tk.Frame(top, bg=color, width=200, height=100)
+    frame.grid(row=0, column=col, padx=20)
+    frame.grid_propagate(False)
+
+    lbl = tk.Label(frame, text="0", font=("Arial", 22, "bold"), bg=color, fg="white")
+    lbl.pack(pady=10)
+
+    tk.Label(frame, text=text, bg=color, fg="white",
+             font=("Arial", 12, "bold")).pack()
+
+    return lbl
+
+lbl_total = card("TOTAL PATIENTS", 0, "#2e7d32")
+lbl_male = card("MALE", 1, "#388e3c")
+lbl_female = card("FEMALE", 2, "#43a047")
+
+# ================= FORM =================
+form = tk.Frame(win, bg="#e8f5e9")
+form.pack(side="left", padx=10)
+
+tk.Label(form, text="ID").pack()
+e_id = tk.Entry(form)
+e_id.pack()
+
+tk.Label(form, text="Name").pack()
+e_name = tk.Entry(form)
+e_name.pack()
+
+tk.Label(form, text="Age").pack()
+e_age = tk.Entry(form)
+e_age.pack()
+
+tk.Label(form, text="Address").pack()
+e_address = tk.Entry(form)
+e_address.pack()
+
+tk.Label(form, text="Disease").pack()
+e_disease = tk.Entry(form)
+e_disease.pack()
+
+gender_var = tk.StringVar(value="Male")
+tk.Radiobutton(form, text="Male", variable=gender_var, value="Male").pack()
+tk.Radiobutton(form, text="Female", variable=gender_var, value="Female").pack()
+
+dept_var = tk.StringVar(value="General")
+ttk.Combobox(form, textvariable=dept_var,
+             values=["General", "Emergency", "Surgery"]).pack()
+
+tk.Button(form, text="Add", bg="#2e7d32", fg="white", command=add_patient).pack(pady=2)
+tk.Button(form, text="Update", bg="#388e3c", fg="white", command=update_patient).pack(pady=2)
+tk.Button(form, text="Delete", bg="#c62828", fg="white", command=delete_patient).pack(pady=2)
+tk.Button(form, text="Clear", command=clear).pack(pady=2)
+
+# ================= TABLE =================
+table = tk.Frame(win)
+table.pack(side="right", fill="both", expand=True)
+
+tree = ttk.Treeview(table,
+                    columns=("ID","Name","Age","Gender","Address","Disease","Dept"),
+                    show="headings")
+
+for c in tree["columns"]:
+    tree.heading(c, text=c)
+    tree.column(c, width=120)
+
+tree.pack(fill="both", expand=True)
+tree.bind("<ButtonRelease-1>", select_row)
+
+# ================= START =================
+load_data()
+refresh_dashboard()
+win.mainloop()
